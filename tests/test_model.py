@@ -3,6 +3,7 @@
 import math
 
 import duckdb
+import joblib
 import polars as pl
 import pytest
 
@@ -40,6 +41,11 @@ def test_latih_model_menghasilkan_output_dan_metrik(tmp_path):
 
     for path in hasil["paths"].values():
         assert path.exists()
+
+    artefak = joblib.load(hasil["paths"]["model_artefak"])
+    assert artefak["nama_model"] == "logistic_regression"
+    assert artefak["kolom_kategori"] == ["primary_type", "district", "community_area"]
+    assert hasattr(artefak["model"], "predict_proba")
 
     metrik = pl.read_parquet(hasil["paths"]["model_metrics"])
     assert set(metrik.columns) == {"model", "metric", "value"}

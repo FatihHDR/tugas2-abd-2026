@@ -2,7 +2,7 @@
 
 **Mata Kuliah:** Analisis Big Data  
 **Target Check-in:** Pertemuan 10 (Diumumkan Pertemuan 8, repositori dibagikan Pertemuan 9)  
-**Nama Tim:** [Tuliskan Nama Tim]  
+**Nama Tim:** SafeScope Chicago  
 **Topik / Judul Produk Data:** SafeScope Chicago — Dashboard Kriminalitas & Keamanan Publik  
 
 ---
@@ -10,13 +10,28 @@
 ## 1. Problem Statement & Sasaran Pengguna (The Pitch)
 
 ### 1.1 Latar Belakang Masalah
-*Jelaskan permasalahan nyata atau kebutuhan analisis yang ingin diselesaikan melalui dashboard analitik ini. Mengapa data besar ini perlu disajikan secara interaktif?*
+Data insiden kriminalitas yang dilaporkan Chicago Police Department (CPD) tersedia
+publik melalui Chicago Data Portal, tetapi volumenya sangat besar (±8,7 juta baris
+sejak 2001, diperbarui harian) sehingga tidak praktis dieksplorasi manual. Pengguna
+membutuhkan cara cepat untuk melihat pola waktu, sebaran wilayah, jenis kejahatan,
+tingkat penangkapan, dan insiden domestik. Karena itu data besar ini perlu disajikan
+lewat dashboard interaktif yang membaca Parquet marts di HuggingFace Datasets melalui
+DuckDB, sehingga eksplorasi tetap ringan dan hemat memori.
 
 ### 1.2 Target Pengguna (Target Audience)
-*Siapa pengguna utama produk data ini? (Misal: analis meteorologi BMKG, pemangku kebijakan bencana daerah, pelaku logistik maritim, atau masyarakat umum).*
+- **Analis keamanan publik / perencana kota** yang memantau hotspot dan tren.
+- **Peneliti / jurnalis data** yang butuh eksplorasi dan verifikasi angka agregat.
+- **Masyarakat umum** yang ingin memahami tren kejahatan di tingkat community area
+  (bukan alamat/blok individual).
 
 ### 1.3 Nilai Tambah & Wawasan Utama
-*Wawasan atau keputusan apa yang bisa diambil oleh pengguna setelah berinteraksi dengan dashboard ini?*
+Pengguna dapat memfilter rentang tanggal, jenis kejahatan, community area/district,
+serta flag penangkapan/domestik untuk melihat KPI, tren bulanan dengan moving average,
+Top-10 jenis kejahatan, heatmap jam × hari, sebaran wilayah/peta grid, tingkat
+penangkapan per district, serta hasil model klasifikasi `arrest` (ROC-AUC, F1,
+aktual vs prediksi, feature importance). Minimal lima narasi insight berangka dan
+pembahasan etika/UU PDP disajikan langsung di dashboard untuk mendukung keputusan
+berbasis data secara bertanggung jawab.
 
 ---
 
@@ -80,14 +95,26 @@ flowchart TD
 ## 5. Rencana Tampilan Dashboard (Wireframe & Fitur UI)
 
 1. **Header & Key Metrics KPI:**
-   - 4 Kartu metrik ringkasan (Total data, rata-rata, rekor ekstrem, tren persentase).
+   - Header SafeScope Chicago dengan badge sumber data (HF/lokal), periode, total insiden terfilter, dan jumlah marts.
+   - 4 kartu metrik (`st.metric`): Total insiden (sesuai metrik terpilih), Tingkat Penangkapan (%), Insiden Domestik (%), Jenis Kejahatan Teratas.
 2. **Filter Interaktif (Sidebar):**
-   - Pemilihan stasiun/wilayah, slider rentang tanggal, filter kategori.
-3. **Panel Visualisasi Utama:**
-   - **Tab 1 — Tren Temporal:** Line chart interaktif dengan range slider dan moving average.
-   - **Tab 2 — Analisis Distribusi & Anomali:** Box plot dan deteksi pencilan.
-   - **Tab 3 — Peta Wilayah / Spasial:** Choropleth map sebaran provinsi atau scatter map koordinat stasiun.
-   - **Tab 4 — Tabel Data Detail:** Tampilan cuplikan data terfilter dengan opsi download ringkasan CSV.
+   - Rentang tanggal (date range), jenis kejahatan (`primary_type` multiselect),
+     community area & district (multiselect), checkbox Hanya Penangkapan dan Hanya
+     Insiden Domestik, plus tombol Reset Filter. Semua filter diteruskan sebagai
+     parameter ke kueri DuckDB `?` di `src/queries.py` dan di-cache `@st.cache_data`.
+3. **Panel Visualisasi Utama (Tab):**
+   - **Tab 1 — Tren & Waktu:** line chart tren bulanan dengan moving average 3 bulan
+     (Polars) + heatmap jam × hari (ISO 1–7).
+   - **Tab 2 — Distribusi:** Top-10 jenis kejahatan (bar horizontal) dan donut
+     komposisi insiden domestik vs non-domestik.
+   - **Tab 3 — Peta & Wilayah:** bar Top-15 community area, peta sebaran grid 0,01°
+     (scatter_map OSM, dengan fallback bar), dan bar tingkat penangkapan per district.
+   - **Tab 4 — Model ML:** kartu metrik ROC-AUC/F1/Precision/Recall, grafik aktual vs
+     prediksi penangkapan bulanan, feature importance, serta catatan keadilan model.
+   - **Tab 5 — Insight & Etika:** minimal 5 narasi insight berangka yang dihitung dari
+     hasil query, ditambah penjelasan etika data, disclaimer CPD, dan UU PDP.
+4. **Penanganan Hasil Kosong:** setiap chart menampilkan `st.info`/`st.warning` bila
+   kombinasi filter tidak menghasilkan data, bukan error.
 
 ---
 
@@ -97,5 +124,5 @@ Setiap anggota memegang satu peran, dan nilai perorangan dihitung dari rubrik pe
 
 | Anggota Tim | Peran | Tanggung Jawab Utama di Phase 1 - 4 |
 |-------------|-------|-------------------------------------|
-| `[Nama Anggota 1]` | Data Backend + Repo & Deploy Maintainer | `scripts/unduh_data.py`, `src/pipeline.py`, `src/queries.py`, `src/model.py`, `tests/`, `data/README.md`, `.github/`, branch protection & review PR, CI, `Dockerfile`, `requirements.txt`, deploy Streamlit Community Cloud, cron, `README.md`, rilis `v1.0` |
-| `[Nama Anggota 2]` | Aplikasi Frontend | `app.py`, `.streamlit/config.toml`: filter sidebar, KPI, visualisasi Plotly/Altair, caching, narasi insight, tata letak |
+| Fatahillah Al-Fatih (`@FatihHDR`) | Data Backend + Repo & Deploy Maintainer | `scripts/unduh_data.py`, `src/pipeline.py`, `src/queries.py`, `src/model.py`, `tests/`, `data/README.md`, `.github/`, branch protection & review PR, CI, `Dockerfile`, `requirements.txt`, deploy Streamlit Community Cloud, cron, `README.md`, rilis `v1.0` |
+| Zamzam (`@KingITIP`) | Aplikasi Frontend | `app.py`, `.streamlit/config.toml`: filter sidebar, KPI, visualisasi Plotly/Altair, caching, narasi insight, tata letak |

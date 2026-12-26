@@ -30,6 +30,8 @@ MART_FILES = {
     "model_feature_importance": "model_feature_importance.parquet",
 }
 
+CORE_MARTS = ("incidents_fact", "hourly_pattern", "map_grid")
+
 
 def _escape_sql(teks: str) -> str:
     return teks.replace("'", "''")
@@ -54,13 +56,16 @@ def _ke_polars(
         return pl.from_arrow(hasil.arrow())
 
 
-def buat_koneksi(dataset_base: str | None = None) -> duckdb.DuckDBPyConnection:
-    """Membuat koneksi DuckDB dengan view atas seluruh Parquet marts.
+def buat_koneksi(
+    dataset_base: str | None = None, token: str | None = None
+) -> duckdb.DuckDBPyConnection:
+    """Membuat koneksi DuckDB dengan view atas Parquet marts.
 
     Args:
         dataset_base: Prefix lokasi marts, misal ``hf://datasets/<user>/<dataset>``
             atau direktori lokal ``data/processed``. Bila None, memakai env
             ``HF_DATASET_BASE`` lalu fallback ke ``DEFAULT_DATASET_BASE``.
+        token: Token HuggingFace opsional untuk dataset privat.
     """
     basis = (
         dataset_base
@@ -68,12 +73,30 @@ def buat_koneksi(dataset_base: str | None = None) -> duckdb.DuckDBPyConnection:
         or DEFAULT_DATASET_BASE
     ).rstrip("/")
     con = duckdb.connect()
+    if basis.startswith("hf://"):
+        try:
+            con.execute("INSTALL httpfs; LOAD httpfs;")
+        except Exception:
+            pass
+        if token:
+            aman = _escape_sql(token)
+            try:
+                con.execute(
+                    f"CREATE OR REPLACE SECRET safescope_hf "
+                    f"(TYPE HUGGINGFACE, TOKEN '{aman}')"
+                )
+            except Exception:
+                pass
     for nama_view, nama_berkas in MART_FILES.items():
         lokasi = f"{basis}/{nama_berkas}"
-        con.execute(
-            f"CREATE OR REPLACE VIEW {nama_view} AS "
-            f"SELECT * FROM read_parquet('{_escape_sql(lokasi)}')"
-        )
+        try:
+            con.execute(
+                f"CREATE OR REPLACE VIEW {nama_view} AS "
+                f"SELECT * FROM read_parquet('{_escape_sql(lokasi)}')"
+            )
+        except Exception:
+            if nama_view in CORE_MARTS:
+                raise
     return con
 
 
@@ -94,10 +117,10 @@ def _bangun_where(
 
     if dukung_bulan:
         if f.get("tanggal_mulai") not in (None, ""):
-            kondisi.append("month >= CAST(? AS DATE)")
+            kondisi.append("month >= date_trunc('month', CAST(? AS DATE))")
             params.append(str(f["tanggal_mulai"]))
         if f.get("tanggal_selesai") not in (None, ""):
-            kondisi.append("month <= CAST(? AS DATE)")
+            kondisi.append("month <= date_trunc('month', CAST(? AS DATE))")
             params.append(str(f["tanggal_selesai"]))
 
     for kunci, kolom in (
@@ -105,11 +128,14 @@ def _bangun_where(
         ("community_areas", "community_area"),
         ("districts", "district"),
     ):
-        daftar = _normalisasi_daftar(f.get(kunci))
-        if daftar:
-            placeholders = ", ".join(["?"] * len(daftar))
-            kondisi.append(f"{kolom} IN ({placeholders})")
-            params.extend(daftar)
+        if kunci in f and f[kunci] is not None:
+            daftar = _normalisasi_daftar(f[kunci])
+            if daftar:
+                placeholders = ", ".join(["?"] * len(daftar))
+                kondisi.append(f"{kolom} IN ({placeholders})")
+                params.extend(daftar)
+            else:
+                kondisi.append("FALSE")
 
     for kunci in ("arrest", "domestic"):
         nilai = f.get(kunci)
@@ -219,8 +245,13 @@ def query_sebaran_area(
     filter: Mapping[str, Any] | None = None,
     n: int | None = None,
 ) -> pl.DataFrame:
-    """Ringkasan insiden dan tingkat penangkapan per community area/district."""
+    """Ringkasan insiden dan tingkat penangkapan per community area."""
     where, params = _bangun_where(filter)
+    where = (
+        f"{where} AND community_area NOT IN ('UNKNOWN', '0')"
+        if where
+        else " WHERE community_area NOT IN ('UNKNOWN', '0')"
+    )
     limit_sql = ""
     if n is not None:
         limit_sql = " LIMIT ?"
@@ -228,6 +259,45 @@ def query_sebaran_area(
     sql = f"""
         SELECT
             community_area,
+            CAST(SUM(incidents) AS BIGINT) AS incidents,
+            CAST(
+                SUM(CASE WHEN arrest THEN incidents ELSE 0 END) AS BIGINT
+            ) AS arrests,
+            CAST(
+                SUM(CASE WHEN domestic THEN incidents ELSE 0 END) AS BIGINT
+            ) AS domestic_incidents,
+            ROUND(
+                100.0 * SUM(CASE WHEN arrest THEN incidents ELSE 0 END)
+                / NULLIF(SUM(incidents), 0),
+                2
+            ) AS tingkat_penangkapan_persen
+        FROM incidents_fact
+        {where}
+        GROUP BY community_area
+        ORDER BY incidents DESC, community_area ASC
+        {limit_sql}
+    """
+    return _ke_polars(con, sql, params)
+
+
+def query_sebaran_district(
+    con: duckdb.DuckDBPyConnection,
+    filter: Mapping[str, Any] | None = None,
+    n: int | None = None,
+) -> pl.DataFrame:
+    """Ringkasan insiden dan tingkat penangkapan per district."""
+    where, params = _bangun_where(filter)
+    where = (
+        f"{where} AND district <> 'UNKNOWN'"
+        if where
+        else " WHERE district <> 'UNKNOWN'"
+    )
+    limit_sql = ""
+    if n is not None:
+        limit_sql = " LIMIT ?"
+        params = [*params, int(n)]
+    sql = f"""
+        SELECT
             district,
             CAST(SUM(incidents) AS BIGINT) AS incidents,
             CAST(
@@ -243,8 +313,8 @@ def query_sebaran_area(
             ) AS tingkat_penangkapan_persen
         FROM incidents_fact
         {where}
-        GROUP BY community_area, district
-        ORDER BY incidents DESC, community_area ASC
+        GROUP BY district
+        ORDER BY incidents DESC, district ASC
         {limit_sql}
     """
     return _ke_polars(con, sql, params)
@@ -262,7 +332,10 @@ def query_pola_jam(
             CAST(SUM(incidents) AS BIGINT) AS incidents,
             CAST(
                 SUM(CASE WHEN arrest THEN incidents ELSE 0 END) AS BIGINT
-            ) AS arrests
+            ) AS arrests,
+            CAST(
+                SUM(CASE WHEN domestic THEN incidents ELSE 0 END) AS BIGINT
+            ) AS domestic_incidents
         FROM hourly_pattern
         {where}
         GROUP BY day_of_week, hour
@@ -284,7 +357,10 @@ def query_peta_grid(
             CAST(SUM(incidents) AS BIGINT) AS incidents,
             CAST(
                 SUM(CASE WHEN arrest THEN incidents ELSE 0 END) AS BIGINT
-            ) AS arrests
+            ) AS arrests,
+            CAST(
+                SUM(CASE WHEN domestic THEN incidents ELSE 0 END) AS BIGINT
+            ) AS domestic_incidents
         FROM map_grid
         {where}
         GROUP BY lat_bin, lon_bin, community_area
@@ -319,10 +395,17 @@ def query_pilihan_filter(con: duckdb.DuckDBPyConnection) -> dict[str, Any]:
     tanggal_min, tanggal_max = con.execute(
         "SELECT min(month), max(month) FROM incidents_fact"
     ).fetchall()[0]
+    bulan = [
+        baris[0].strftime("%Y-%m")
+        for baris in con.execute(
+            "SELECT DISTINCT month FROM incidents_fact ORDER BY month"
+        ).fetchall()
+    ]
     return {
         "primary_types": jenis,
         "community_areas": area,
         "districts": district,
+        "months": bulan,
         "tanggal_min": tanggal_min,
         "tanggal_max": tanggal_max,
     }

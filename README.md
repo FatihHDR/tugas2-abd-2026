@@ -81,18 +81,17 @@ Identitas lengkap (nama, NIM, akun GitHub, peran) dicantumkan di [`identitas.md`
 
 | No | Nama | Peran | Wilayah Kerja Utama |
 |:--:|------|-------|---------------------|
-| 1 | [Nama Mahasiswa 1] | **Data Backend** | `src/`, `tests/`, `data/README.md`, dataset di HuggingFace Datasets |
-| 2 | [Nama Mahasiswa 2] | **Aplikasi Frontend** | `app.py`, `pages/` (jika ada), `.streamlit/config.toml` |
-| 3 | [Nama Mahasiswa 3] | **Repo & Deploy Maintainer** | `.github/`, `Dockerfile`, `requirements.txt`, `README.md`, pengaturan repo dan Streamlit Community Cloud |
+| 1 | Fatahillah Al-Fatih (`@FatihHDR`) | **Data Backend + Repo & Deploy Maintainer** | `scripts/`, `src/`, `tests/`, `data/README.md`, dataset di HuggingFace Datasets, `.github/`, `Dockerfile`, `requirements.txt`, `README.md`, pengaturan repo dan Streamlit Community Cloud |
+| 2 | Zamzam (`@KingITIP`) | **Aplikasi Frontend** | `app.py`, `.streamlit/config.toml` |
 
-Kelompok 2 orang: salah satu anggota merangkap **Repo & Deploy Maintainer**.
+Kelompok 2 orang: Anggota 1 merangkap **Repo & Deploy Maintainer**.
 
 ---
 
 ## Tautan Produk Data
 
-- **Live Dashboard (Streamlit Community Cloud):** `https://[nama-app].streamlit.app`
-- **Dataset Olahan (HuggingFace Datasets):** `https://huggingface.co/datasets/[username_hf]/[nama_dataset]`
+- **Live Dashboard (Streamlit Community Cloud):** https://tugas2-abd-2026-n544dxh83evpfuq2liuxvj.streamlit.app/
+- **Dataset Olahan (HuggingFace Datasets):** `https://huggingface.co/datasets/[username_hf]/chicago-crimes-safety`
 - **Video Presentasi (3–4 Menit):** `https://youtu.be/[video_id]` atau Google Drive Link
 
 ---
@@ -152,11 +151,13 @@ Streamlit Community Cloud **tidak memakai Docker**: environment dibangun dari `r
 │   └── workflows/
 │       ├── lint_check.yml       # CI GitHub Actions: compile, lint, test
 │       └── jaga_app_aktif.yml   # Cron setiap 6 jam: jaga dashboard Streamlit tetap aktif
+├── .streamlit/
+│   └── config.toml              # Tema gelap dispatch dashboard (Frontend)
 ├── data/
 │   ├── README.md                # Dokumentasi dataset, skema, instruksi unduh & unggah HF
 │   ├── raw/                     # Hasil unduh SODA (gitignored)
 │   ├── intermediate/            # Parquet bersih intermediate (gitignored)
-│   └── processed/               # Parquet marts untuk dashboard (gitignored; diunggah ke HF)
+│   └── processed/               # Parquet marts + uji model (gitignored; diunggah ke HF)
 ├── docs/
 │   ├── architecture.md          # Dokumen Pitch & Arsitektur Data Product (Phase 1)
 │   └── tutorial_deploy.md       # Tutorial deploy & CI/CD (Phase 3)
@@ -183,17 +184,50 @@ Streamlit Community Cloud **tidak memakai Docker**: environment dibangun dari `r
 
 ## Insight Utama
 
-Tuliskan minimal 5 temuan yang didukung data dari dashboard (satu butir per temuan, sebutkan angka/grafiknya).
+Temuan dari dashboard (dataset Chicago Crimes 2001-01-01 s.d. 2026-12-18, total
+**8.704.885 insiden**, ditampilkan pada filter default semua periode/jenis/wilayah):
 
-1. [Isi insight 1]
+1. **Volume & tingkat penangkapan:** terdapat **8.704.885 insiden** dengan **2.169.496**
+   penangkapan (**24,92%**); insiden domestik **1.508.223** (**17,33%**) dari total.
+2. **Jenis kejahatan dominan:** **THEFT** mencatat **1.849.135 insiden (21,24%)**,
+   diikuti **BATTERY 1.585.453 (18,21%)** dan **CRIMINAL DAMAGE 987.996 (11,35%)**.
+   **NARCOTICS** punya rasio penangkapan sangat tinggi: **766.249** penangkapan dari
+   **771.432 insiden** (≈99%).
+3. **Kesenjangan antarwilayah:** **Community Area 25** mencatat beban insiden
+   tertinggi **493.861** (tingkat penangkapan 35,76%), sedangkan **Area 9** terendah
+   **8.104** — selisih **485.757 insiden**. **District 011** memiliki **549.351
+   insiden** dengan tingkat penangkapan **40,65%**, jauh di atas rata-rata kota
+   (24,92%); **District 008** volume tertinggi **582.617 insiden** (21,61%).
+4. **Pola waktu & domestik:** puncak insiden terjadi pada **Sabtu 00:00 (80.758)**
+   dan **Minggu 00:00 (81.627)**; jam 12:00 siang hari kerja juga tinggi (74–76 ribu
+   insiden). Insiden domestik menyumbang **17,33%** dari total.
+5. **Hotspot spasial:** grid 0,01° dengan insiden tertinggi berada di **Loop
+   (Community Area 32, lat 41,88 / lon -87,63)** dengan **103.321 insiden** per sel
+   grid (28.861 penangkapan).
+6. **Evaluasi model `arrest`:** Logistic Regression dengan split waktu (latih 300.000
+   sampel, uji 231.396 insiden setelah 2025-12-18) mencapai **ROC-AUC 0,789**, **F1
+   0,495**, **precision 0,743**, dan **recall 0,371**; hasil untuk ringkasan agregat,
+   bukan penilaian individual.
+
+Angka di atas dihitung ulang oleh dashboard dari Parquet marts dan akan berubah
+sesuai filter tanggal/jenis/wilayah/flag yang dipilih pengguna.
 
 ---
 
 ## Etika Data dan UU PDP
 
-Jelaskan apakah dataset memuat data pribadi (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi), risiko yang mungkin muncul dari dashboard, dan cara tim melindunginya (misalnya anonimisasi, agregasi per wilayah, tidak menampilkan baris individu).
-
-[Isi pembahasan etika data]
+Dataset Chicago Crimes tidak memuat nama atau identitas pribadi; alamat dipotong ke
+level blok dan koordinat digeser acak dalam blok yang sama. Dashboard hanya
+menampilkan agregasi (bulan, jenis kejahatan, community area, district, dan grid
+0,01°) dan tidak pernah menampilkan baris insiden individual atau alamat/blok
+spesifik. Langkah perlindungan yang diterapkan: (1) agregasi sebelum publikasi
+Parquet marts ke HuggingFace, (2) tidak memproses/menyimpan pengenal pribadi, (3)
+tidak menampilkan koordinat presisi insiden individual, (4) menyertakan disclaimer
+bahwa data CPD bersifat preliminer (bukan statistik resmi UCR/NIBRS), dapat berubah
+pasca-fakta, tanpa klaim endorsement City of Chicago, dan menghindari stigmatisasi
+wilayah. Dengan demikian pemrosesan selaras dengan UU No. 27 Tahun 2022 tentang
+Pelindungan Data Pribadi (UU PDP). Model `arrest` juga dilengkapi catatan
+keterbatasan/bias dan tidak digunakan untuk penilaian individu.
 
 ---
 
@@ -293,7 +327,7 @@ Kelompok 2 orang: anggota yang merangkap Maintainer dinilai dengan rata-rata rub
 ## Pernyataan Penggunaan AI (AI Disclosure Statement)
 
 Wajib diisi oleh seluruh kelompok:
-- **Apakah menggunakan AI (ChatGPT / Claude / GitHub Copilot / LLM lain)?** [Ya / Tidak]
-- **Jika Ya, sebutkan alat yang digunakan:** [Sebutkan alat]
-- **Komponen mana yang dibantu AI:** [Misal: saran kueri SQL window function, perbaikan CSS layout]
+- **Apakah menggunakan AI (ChatGPT / Claude / GitHub Copilot / LLM lain)?** Ya
+- **Jika Ya, sebutkan alat yang digunakan:** Command Code (asisten coding berbasis Claude)
+- **Komponen mana yang dibantu AI:** skrip pipeline unduh/bersih/validasi, kueri DuckDB berparameter, pelatihan/evaluasi model arrest, test pytest, perbaikan data layer dashboard Streamlit, serta penyusunan dokumentasi.
 - **Komitmen Tim:** Seluruh anggota tim memahami sepenuhnya kode yang diserahkan dan bertanggung jawab penuh atas integritas serta fungsionalitas aplikasi saat evaluasi/presentasi.

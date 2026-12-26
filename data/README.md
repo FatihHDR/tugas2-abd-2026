@@ -12,8 +12,8 @@ marts dipublikasikan di HuggingFace Datasets.
 - **Sumber Data:** Chicago Data Portal — https://data.cityofchicago.org/Public-Safety/Crimes-2001-to-Present/ijzp-q8t2
 - **Endpoint SODA API:** `https://data.cityofchicago.org/resource/ijzp-q8t2.csv`
 - **Referensi sumber:** https://github.com/nikmarch/open-data-duck/issues/723
-- **Ukuran File Mentah:** ±8,7 juta baris (8.698.204 baris per 2026-12-14), CSV mentah beberapa GB; Parquet olahan jauh lebih kecil
-- **Jumlah Baris:** ±8,7 juta baris (memenuhi syarat >1 juta baris / >500 MB)
+- **Ukuran File Mentah:** ±8,7 juta baris; hasil unduhan nyata 8.704.885 baris (2001-01-01 s.d. 2026-12-18), Parquet mentah ±318 MB, Parquet bersih intermediate ±350 MB, marts olahan ±4,1 MB
+- **Jumlah Baris:** 8.704.885 baris (memenuhi syarat >1 juta baris / >500 MB)
 - **Format File:** CSV via SODA API → Parquet
 - **Dimensi Waktu:** 2001-01-01 s.d. data terbaru; diperbarui harian
 - **Grain:** 1 baris = 1 insiden dilaporkan (pembunuhan 1 baris per korban); alamat dipotong ke level blok, koordinat digeser acak dalam blok yang sama
@@ -99,6 +99,10 @@ Dashboard membaca marts lewat `hf://datasets/USERNAME_HF/chicago-crimes-safety/<
 | `model_predictions_monthly.parquet` | `month`, `actual`, `predicted` | Aktual vs prediksi jumlah penangkapan bulanan pada data uji |
 | `model_feature_importance.parquet` | `feature`, `importance` | Kontribusi fitur (jumlah absolut koefisien) |
 
+Model juga disimpan sebagai `data/processed/model_arrest.joblib` (joblib berisi model
+`LogisticRegression`, encoder, scaler, daftar fitur, dan metadata cutoff) untuk reproduksi
+atau prediksi ulang. File ini ikut terunggah bila folder `data/processed/` diunggah ke HF.
+
 ---
 
 ## Aturan Kualitas & Validasi (`src/pipeline.py`)
@@ -116,4 +120,7 @@ Uji cepat pada **community_area `'32'` (Loop), Januari 2024** (read-only, nilai 
 - 692 insiden, 21 jenis kejahatan, 161 penangkapan, 31 insiden domestik.
 - Top jenis: THEFT 256, DECEPTIVE PRACTICE 104, BATTERY 91.
 
-Sampel ini dipakai untuk memverifikasi hasil query/pipeline terhadap sumber.
+Hasil pipeline/query untuk sampel ini juga sudah cocok (CA 32 Januari 2024:
+692 insiden, 161 penangkapan, 31 domestik). Data penuh yang diproses:
+8.704.885 insiden, 2.169.496 penangkapan (24,92%), 1.508.223 domestik (17,33%);
+model `arrest` ROC-AUC 0,789 / F1 0,495.

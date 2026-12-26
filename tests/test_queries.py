@@ -126,6 +126,18 @@ def test_sebaran_area_dan_tingkat_penangkapan(con):
     )
 
 
+def test_sebaran_district_dan_tingkat_penangkapan(con):
+    hasil = q.query_sebaran_district(con)
+    assert hasil.height == 2
+    assert hasil["district"].to_list() == ["1", "18"]
+    assert hasil["incidents"].to_list() == [34, 16]
+    assert hasil["arrests"].to_list() == [14, 5]
+    assert hasil["domestic_incidents"].to_list() == [0, 10]
+    assert hasil["tingkat_penangkapan_persen"].to_list() == pytest.approx(
+        [41.18, 31.25]
+    )
+
+
 def test_pola_jam_filter_jenis_dan_bulan_diabaikan(con):
     hasil = q.query_pola_jam(
         con, {"primary_types": ["THEFT"], "tanggal_mulai": "2020-01-01"}
@@ -133,6 +145,7 @@ def test_pola_jam_filter_jenis_dan_bulan_diabaikan(con):
     assert hasil.height == 2
     assert hasil["incidents"].sum() == 12
     assert hasil["arrests"].sum() == 7
+    assert hasil["domestic_incidents"].sum() == 0
     assert hasil["day_of_week"].to_list() == [1, 2]
 
 
@@ -144,7 +157,18 @@ def test_peta_grid_filter_jenis(con):
     assert hanya_theft.height == 1
     assert hanya_theft["incidents"][0] == 30
     assert hanya_theft["arrests"][0] == 10
+    assert hanya_theft["domestic_incidents"][0] == 0
     assert hanya_theft["lat_bin"][0] == pytest.approx(41.88)
+
+
+def test_filter_tanggal_bulan_parsial_dan_list_kosong(con):
+    hasil = q.query_kpi(
+        con, {"tanggal_mulai": "2024-01-15", "tanggal_selesai": "2024-01-31"}
+    ).to_dicts()[0]
+    assert hasil["total_insiden"] == 40
+
+    kosong = q.query_kpi(con, {"primary_types": []}).to_dicts()[0]
+    assert kosong["total_insiden"] == 0
 
 
 def test_pilihan_filter(con):
@@ -152,6 +176,7 @@ def test_pilihan_filter(con):
     assert pilihan["primary_types"] == ["BATTERY", "THEFT"]
     assert pilihan["community_areas"] == ["1", "32"]
     assert pilihan["districts"] == ["1", "18"]
+    assert pilihan["months"] == ["2024-01", "2024-02"]
     assert str(pilihan["tanggal_min"]) == "2024-01-01"
     assert str(pilihan["tanggal_max"]) == "2024-02-01"
 

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 import duckdb
+import joblib
 import numpy as np
 import polars as pl
 from scipy.sparse import csr_matrix, hstack as sparse_hstack
@@ -247,6 +248,21 @@ def latih_model(
     _tulis_parquet(df_prediksi_bulanan, berkas["model_predictions_monthly"])
     _tulis_parquet(df_importance, berkas["model_feature_importance"])
 
+    path_artefak = keluaran / "model_arrest.joblib"
+    joblib.dump(
+        {
+            "model": model,
+            "encoder": encoder,
+            "scaler": scaler,
+            "kolom_kategori": KOLOM_KATEGORI,
+            "kolom_numerik": KOLOM_NUMERIK,
+            "cutoff": cutoff.date(),
+            "nama_model": NAMA_MODEL,
+        },
+        path_artefak,
+    )
+    berkas["model_artefak"] = path_artefak
+
     return {
         "metrics": df_metrik,
         "predictions_monthly": df_prediksi_bulanan,
@@ -297,6 +313,7 @@ def main() -> None:
     )
     print(f"Model {NAMA_MODEL} selesai; cutoff uji = {hasil['cutoff']}.")
     print(hasil["metrics"])
+    print(f"Artefak model: {hasil['paths']['model_artefak']}")
     con.close()
 
 
