@@ -14,6 +14,7 @@ venv/
 # Data
 data/raw/
 data/processed/
+data/intermediate/
 *.parquet
 *.csv
 *.zip
@@ -27,3 +28,7 @@ data/processed/
 # OS
 .DS_Store
 Thumbs.db
+
+# Dokumen internal (tidak dikumpulkan)
+docs/PRD.md
+.commandcode/*

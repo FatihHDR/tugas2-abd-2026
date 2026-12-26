@@ -112,6 +112,20 @@ docker build -t bigdata-dashboard .
 docker run -p 8501:8501 bigdata-dashboard
 ```
 
+### 3. Menjalankan Pipeline Data (Data Backend)
+```bash
+# Unduh dataset mentah dari SODA API -> data/raw/ (gitignored)
+python scripts/unduh_data.py --mulai 2001-01-01 --selesai 2027-01-01 --output data/raw
+
+# Bersihkan, validasi, dedupe, dan bentuk Parquet marts -> data/processed/
+python src/pipeline.py --raw "data/raw/*.parquet" --processed data/processed --intermediate data/intermediate
+
+# Latih model klasifikasi arrest -> output model di data/processed/
+python src/model.py --input data/intermediate/crimes_clean.parquet --output data/processed
+```
+
+Detail dataset, skema, dan unggah ke HuggingFace Datasets ada di [`data/README.md`](data/README.md).
+
 ---
 
 ## Deploy dan CI/CD
@@ -139,18 +153,29 @@ Streamlit Community Cloud **tidak memakai Docker**: environment dibangun dari `r
 │       ├── lint_check.yml       # CI GitHub Actions: compile, lint, test
 │       └── jaga_app_aktif.yml   # Cron setiap 6 jam: jaga dashboard Streamlit tetap aktif
 ├── data/
-│   └── README.md                # Petunjuk pengunduhan dataset besar
+│   ├── README.md                # Dokumentasi dataset, skema, instruksi unduh & unggah HF
+│   ├── raw/                     # Hasil unduh SODA (gitignored)
+│   ├── intermediate/            # Parquet bersih intermediate (gitignored)
+│   └── processed/               # Parquet marts untuk dashboard (gitignored; diunggah ke HF)
 ├── docs/
 │   ├── architecture.md          # Dokumen Pitch & Arsitektur Data Product (Phase 1)
 │   └── tutorial_deploy.md       # Tutorial deploy & CI/CD (Phase 3)
+├── scripts/
+│   └── unduh_data.py            # Ekstraksi SODA API bertahap per bulan -> Parquet
 ├── src/
-│   └── queries.py               # Modul kueri DuckDB dan transformasi Polars
+│   ├── pipeline.py              # Validasi, pembersihan, dedupe, pembentukan Parquet marts
+│   ├── model.py                 # Model klasifikasi arrest + metrik evaluasi (split waktu)
+│   ├── queries.py               # Kueri DuckDB berparameter (hf://) dan transformasi Polars
+│   └── utils.py                 # Utilitas format angka
 ├── tests/
-│   └── test_queries.py          # Test otomatis (pytest), dijalankan CI
+│   ├── test_queries.py          # Test kueri berparameter & helper Polars
+│   ├── test_pipeline.py         # Test pembersihan, dedupe, validasi, marts
+│   ├── test_model.py            # Test model & output metrik
+│   └── test_unduh_data.py       # Test helper ekstraksi SODA
 ├── app.py                       # Skrip utama aplikasi Streamlit
 ├── Dockerfile                   # Container untuk menjalankan lokal (bukan untuk deploy)
 ├── identitas.md                 # Nama, NIM, akun GitHub, dan peran anggota
-├── requirements.txt             # Daftar pustaka Python (juga dipakai Streamlit Community Cloud)
+├── requirements.txt             # Daftar pustaka Python dengan versi (juga dipakai Streamlit Cloud)
 └── README.md                    # Laporan utama proyek tim
 ```
 
