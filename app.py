@@ -31,6 +31,15 @@ MARTS = (
     "model_predictions_monthly",
     "model_feature_importance",
 )
+MARTS_BACKEND = (
+    "incidents_fact",
+    "hourly_pattern",
+    "map_grid",
+    "model_metrics",
+    "model_predictions_monthly",
+    "model_feature_importance",
+)
+MODEL_MARTS = ("model_metrics", "model_predictions_monthly", "model_feature_importance")
 
 AMBER = "#f5c518"
 BLUE = "#4ea8de"
@@ -477,13 +486,47 @@ def _secret(key: str) -> str:
 
 
 def _source_info() -> tuple[str | None, str]:
-    hf_dataset = _secret("HF_DATASET") or os.getenv("SAFESCOPE_HF_DATASET", "")
+    hf_dataset = (
+        _secret("HF_DATASET_BASE") or _secret("HF_DATASET")
+        or os.getenv("HF_DATASET_BASE") or os.getenv("SAFESCOPE_HF_DATASET") or ""
+    ).strip()
     if hf_dataset:
-        return f"hf://datasets/{hf_dataset.strip('/')}", "HuggingFace Datasets"
+        basis = hf_dataset if hf_dataset.startswith("hf://") else f"hf://datasets/{hf_dataset.strip('/')}"
+        return basis, "HuggingFace Datasets"
     local_dir = Path(__file__).resolve().parent / "data" / "processed"
-    if (local_dir / "temporal_monthly.parquet").exists():
+    if (local_dir / "incidents_fact.parquet").exists() or (local_dir / "temporal_monthly.parquet").exists():
         return str(local_dir), "Parquet Lokal"
     return None, "Data Contoh"
+
+
+def _empty_model_marts() -> dict[str, pl.DataFrame]:
+    return {
+        "model_metrics": pl.DataFrame(schema={"model": pl.String, "metric": pl.String, "value": pl.Float64}),
+        "model_predictions_monthly": pl.DataFrame(schema={"month": pl.String, "actual": pl.Int64, "predicted": pl.Float64}),
+        "model_feature_importance": pl.DataFrame(schema={"feature": pl.String, "importance": pl.Float64}),
+    }
+
+
+def _derive_from_fact(fact: pl.DataFrame) -> dict[str, pl.DataFrame]:
+    return {
+        "temporal_monthly": (
+            fact.group_by(["month_str", "primary_type"])
+            .agg(pl.col("incidents").sum(), pl.col("arrests").sum(), pl.col("domestic_incidents").sum())
+            .sort(["month_str", "primary_type"])
+        ),
+        "temporal_area_monthly": (
+            fact.group_by(["month_str", "community_area", "district"])
+            .agg(pl.col("incidents").sum(), pl.col("arrests").sum())
+            .with_columns(pl.lit("").cast(pl.String).alias("ward"))
+            .sort(["month_str", "community_area"])
+        ),
+        "area_summary": (
+            fact.group_by(["community_area", "district", "primary_type"])
+            .agg(pl.col("incidents").sum(), pl.col("arrests").sum(), pl.col("domestic_incidents").sum())
+            .with_columns(pl.lit("").cast(pl.String).alias("ward"))
+            .sort(["incidents"], descending=True)
+        ),
+    }
 
 
 @st.cache_data(ttl=3600, show_spinner="Memuat marts agregat melalui DuckDB...")
@@ -505,20 +548,34 @@ def load_marts(source: str | None, token: str) -> tuple[dict[str, pl.DataFrame],
                 con.execute(f"SET hf_token='{safe_token}'")
             except Exception:
                 pass
-    marts = {}
-    for name in MARTS:
+    def _baca(name: str) -> pl.DataFrame | None:
         path = f"{source}/{name}.parquet" if source.startswith("hf://") else str(Path(source) / f"{name}.parquet")
         safe_path = path.replace("'", "''")
         try:
-            marts[name] = _duckdb_to_polars(con, f"SELECT * FROM read_parquet('{safe_path}')")
+            return _duckdb_to_polars(con, f"SELECT * FROM read_parquet('{safe_path}')")
         except Exception as exc:
             errors.append(f"{name}: {exc}")
+            return None
+
+    status = "HF" if source.startswith("hf://") else "LOKAL"
+    fact = _baca("incidents_fact")
+    if fact is not None and not fact.is_empty():
+        marts = _derive_from_fact(_normalize(fact))
+        for name in ("hourly_pattern", "map_grid"):
+            frame = _baca(name)
+            marts[name] = _normalize(frame) if frame is not None else pl.DataFrame()
+        for name in MODEL_MARTS:
+            frame = _baca(name)
+            marts[name] = _normalize(frame) if frame is not None else _empty_model_marts()[name]
+        con.close()
+        return marts, status, ""
+    prd = {name: _baca(name) for name in MARTS}
     con.close()
-    if errors or len(marts) != len(MARTS):
-        demo = _demo_marts()
-        detail = "; ".join(errors[:3]) if errors else "beberapa mart tidak ditemukan"
-        return demo, "DEMO", f"Gagal memuat mart sumber ({detail}). Menampilkan data contoh sementara."
-    return marts, ("HF" if source.startswith("hf://") else "LOKAL"), ""
+    if all(value is not None for value in prd.values()):
+        return prd, status, ""
+    demo = _demo_marts()
+    detail = "; ".join(errors[:3]) if errors else "beberapa mart tidak ditemukan"
+    return demo, "DEMO", f"Gagal memuat mart sumber ({detail}). Menampilkan data contoh sementara."
 
 
 def _normalize(mart: pl.DataFrame) -> pl.DataFrame:
@@ -531,9 +588,20 @@ def _normalize(mart: pl.DataFrame) -> pl.DataFrame:
     for col in ("incidents", "arrests", "domestic_incidents", "actual", "predicted", "hour"):
         if col in df.columns:
             df = df.with_columns(pl.col(col).cast(pl.Int64).fill_null(0))
+    if "arrest" in df.columns and "arrests" not in df.columns and "incidents" in df.columns:
+        df = df.with_columns(
+            pl.when(pl.col("arrest").cast(pl.Boolean))
+            .then(pl.col("incidents")).otherwise(0).cast(pl.Int64).alias("arrests")
+        )
+    if "domestic" in df.columns and "domestic_incidents" not in df.columns and "incidents" in df.columns:
+        df = df.with_columns(
+            pl.when(pl.col("domestic").cast(pl.Boolean))
+            .then(pl.col("incidents")).otherwise(0).cast(pl.Int64).alias("domestic_incidents")
+        )
     if "day_of_week" in df.columns:
         day_map = {
-            "0": "Senin", "1": "Selasa", "2": "Rabu", "3": "Kamis", "4": "Jumat", "5": "Sabtu", "6": "Minggu",
+            "0": "Senin", "1": "Senin", "2": "Selasa", "3": "Rabu", "4": "Kamis",
+            "5": "Jumat", "6": "Sabtu", "7": "Minggu",
             "Monday": "Senin", "Tuesday": "Selasa", "Wednesday": "Rabu", "Thursday": "Kamis",
             "Friday": "Jumat", "Saturday": "Sabtu", "Sunday": "Minggu",
         }
