@@ -82,7 +82,7 @@ Identitas lengkap (nama, NIM, akun GitHub, peran) dicantumkan di [`identitas.md`
 | No | Nama | Peran | Wilayah Kerja Utama |
 |:--:|------|-------|---------------------|
 | 1 | Fatahillah Al-Fatih (`@FatihHDR`) | **Data Backend + Repo & Deploy Maintainer** | `scripts/`, `src/`, `tests/`, `data/README.md`, dataset di HuggingFace Datasets, `.github/`, `Dockerfile`, `requirements.txt`, `README.md`, pengaturan repo dan Streamlit Community Cloud |
-| 2 | Zamzam (`@KingITIP`) | **Aplikasi Frontend** | `app.py`, `.streamlit/config.toml` |
+| 2 | Muhammad Zam Zam Baihaqi (`@KingITIP`) | **Aplikasi Frontend** | `app.py`, `.streamlit/config.toml` |
 
 Kelompok 2 orang: Anggota 1 merangkap **Repo & Deploy Maintainer**.
 
@@ -92,7 +92,7 @@ Kelompok 2 orang: Anggota 1 merangkap **Repo & Deploy Maintainer**.
 
 - **Live Dashboard (Streamlit Community Cloud):** https://tugas2-abd-2026-n544dxh83evpfuq2liuxvj.streamlit.app/
 - **Dataset Olahan (HuggingFace Datasets):** https://huggingface.co/datasets/HaydenHDR/chicago-crimes-safety
-- **Video Presentasi (3–4 Menit):** `https://youtu.be/[video_id]` atau Google Drive Link
+- **Video Presentasi (3–4 Menit):** `https://youtu.be/Xg34Vlt3zGo?is=BE6CWUpo0xw-wMhu` atau Google Drive Link
 
 ---
 
