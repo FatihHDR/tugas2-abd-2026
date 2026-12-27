@@ -56,10 +56,13 @@ Catatan:
 ```bash
 pip install -U huggingface_hub
 hf auth login   # token Write, jangan ditulis di kode/commit
-hf upload USERNAME_HF/chicago-crimes-safety data/processed . --repo-type dataset
+hf upload HaydenHDR/chicago-crimes-safety data/processed . --repo-type dataset \
+  --commit-message "Upload Parquet marts SafeScope Chicago"
 ```
 
-Dashboard membaca marts lewat `hf://datasets/USERNAME_HF/chicago-crimes-safety/<nama_mart>.parquet` (lihat `src/queries.py`; bisa dioverride env `HF_DATASET_BASE` atau argumen `buat_koneksi`). Ganti `USERNAME_HF/chicago-crimes-safety` dengan nama dataset HF tim.
+Dataset: https://huggingface.co/datasets/HaydenHDR/chicago-crimes-safety
+
+Dashboard membaca marts lewat `hf://datasets/HaydenHDR/chicago-crimes-safety/<nama_mart>.parquet` (lihat `src/queries.py`; default `DEFAULT_DATASET_BASE` sudah menunjuk ke dataset ini, bisa dioverride env/secret `HF_DATASET_BASE` atau argumen `buat_koneksi`). Seluruh file marts berada di **root** dataset (sejajar `README.md`).
 
 ---
 

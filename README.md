@@ -91,7 +91,7 @@ Kelompok 2 orang: Anggota 1 merangkap **Repo & Deploy Maintainer**.
 ## Tautan Produk Data
 
 - **Live Dashboard (Streamlit Community Cloud):** https://tugas2-abd-2026-n544dxh83evpfuq2liuxvj.streamlit.app/
-- **Dataset Olahan (HuggingFace Datasets):** `https://huggingface.co/datasets/[username_hf]/chicago-crimes-safety`
+- **Dataset Olahan (HuggingFace Datasets):** https://huggingface.co/datasets/HaydenHDR/chicago-crimes-safety
 - **Video Presentasi (3–4 Menit):** `https://youtu.be/[video_id]` atau Google Drive Link
 
 ---

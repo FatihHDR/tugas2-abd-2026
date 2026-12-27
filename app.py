@@ -334,6 +334,8 @@ def _source_info() -> tuple[str | None, str, str]:
     local_dir = ROOT / "data" / "processed"
     if (local_dir / "incidents_fact.parquet").exists():
         return str(local_dir), "Parquet Lokal", "LOKAL"
+    if q.DEFAULT_DATASET_BASE:
+        return q.DEFAULT_DATASET_BASE, "HuggingFace Datasets", "HF"
     return None, "Belum dikonfigurasi", "NONE"
 
 

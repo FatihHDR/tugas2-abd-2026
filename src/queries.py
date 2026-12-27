@@ -19,7 +19,7 @@ from typing import Any, Mapping, Sequence
 import duckdb
 import polars as pl
 
-DEFAULT_DATASET_BASE = "hf://datasets/USERNAME_HF/chicago-crimes-safety"
+DEFAULT_DATASET_BASE = "hf://datasets/HaydenHDR/chicago-crimes-safety"
 
 MART_FILES = {
     "incidents_fact": "incidents_fact.parquet",
@@ -87,15 +87,15 @@ def buat_koneksi(
                 )
             except Exception:
                 pass
-    for nama_view, nama_berkas in MART_FILES.items():
+    for nama_tabel, nama_berkas in MART_FILES.items():
         lokasi = f"{basis}/{nama_berkas}"
         try:
             con.execute(
-                f"CREATE OR REPLACE VIEW {nama_view} AS "
+                f"CREATE OR REPLACE TABLE {nama_tabel} AS "
                 f"SELECT * FROM read_parquet('{_escape_sql(lokasi)}')"
             )
         except Exception:
-            if nama_view in CORE_MARTS:
+            if nama_tabel in CORE_MARTS:
                 raise
     return con
 
